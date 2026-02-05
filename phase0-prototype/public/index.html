@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phase 0 — Image try-on (Lucy Pro I2I)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 2rem;
+      background: #0a0a0a;
+      color: #e5e5e5;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem; }
+    .sub { font-size: 0.875rem; color: #737373; margin-bottom: 2rem; }
+    label { display: block; font-size: 0.875rem; margin-bottom: 0.25rem; }
+    input[type="file"], textarea, select {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      margin-bottom: 1rem;
+      background: #171717;
+      border: 1px solid #262626;
+      border-radius: 6px;
+      color: #e5e5e5;
+      font-size: 0.875rem;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    button {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      background: #fff;
+      color: #0a0a0a;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    button:hover { background: #e5e5e5; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .cost { font-size: 0.75rem; color: #737373; margin-top: 0.5rem; }
+    .result { margin-top: 2rem; }
+    .result img { width: 100%; border-radius: 8px; border: 1px solid #262626; }
+    .result .meta { font-size: 0.75rem; color: #737373; margin-top: 0.5rem; }
+    .error { color: #f87171; font-size: 0.875rem; margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Phase 0 — Image try-on</h1>
+  <p class="sub">Validate Decart Lucy Pro I2I: quality and cost per inference.</p>
+  <p class="sub">If this page didn’t load: in a terminal run <code>cd phase0-prototype && npm start</code>, then open <a href="http://localhost:3000" style="color:#a3a3a3">http://localhost:3000</a>. Check <a href="/api/health" style="color:#a3a3a3">/api/health</a> to confirm the server is up.</p>
+
+  <form id="form">
+    <label for="photo">Your photo (person, full body or upper body)</label>
+    <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" required>
+
+    <label for="prompt">Garment description (what to “try on”)</label>
+    <textarea id="prompt" name="prompt" placeholder="e.g. Change the shirt to a navy blue blazer with gold buttons" required></textarea>
+
+    <label for="resolution">Resolution</label>
+    <select id="resolution" name="resolution">
+      <option value="480p">480p — $0.01/image</option>
+      <option value="720p" selected>720p — $0.02/image</option>
+    </select>
+    <p class="cost">Cost per image: 480p = $0.01, 720p = $0.02 (Decart pricing).</p>
+
+    <button type="submit" id="btn">Try on</button>
+  </form>
+
+  <div class="result" id="result" hidden>
+    <label>Result</label>
+    <img id="resultImg" alt="Try-on result" />
+    <p class="meta" id="resultMeta"></p>
+  </div>
+  <p class="error" id="error" hidden></p>
+
+  <script>
+    const form = document.getElementById("form");
+    const btn = document.getElementById("btn");
+    const result = document.getElementById("result");
+    const resultImg = document.getElementById("resultImg");
+    const resultMeta = document.getElementById("resultMeta");
+    const errEl = document.getElementById("error");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      result.hidden = true;
+      btn.disabled = true;
+      btn.textContent = "Generating…";
+
+      const fd = new FormData(form);
+      try {
+        const res = await fetch("/api/try-on", { method: "POST", body: fd });
+        const resolution = res.headers.get("X-Resolution") || "—";
+        const cost = res.headers.get("X-Cost-USD") || "—";
+
+        if (!res.ok) {
+          const text = await res.text();
+          let errMsg = text;
+          try {
+            const j = JSON.parse(text);
+            if (j.error) errMsg = j.error;
+          } catch (_) {}
+          throw new Error(errMsg || "HTTP " + res.status);
+        }
+
+        const blob = await res.blob();
+        resultImg.src = URL.createObjectURL(blob);
+        resultMeta.textContent = "Resolution: " + resolution + " · Cost: $" + cost + " per image";
+        result.hidden = false;
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Try on";
+      }
+    });
+  </script>
+</body>
+</html>
